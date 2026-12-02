@@ -6,6 +6,7 @@ The SDK handles tool registration, skill discovery, and command execution.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -190,6 +191,8 @@ class OpenAIProvider(AgentProvider):
 
     async def query(self, options: ProviderQueryOptions) -> AsyncIterator[ProviderEvent]:
         from agents import (
+            Agent,
+            ModelSettings,
             RawResponsesStreamEvent,
             RunItemStreamEvent,
             Runner,
@@ -215,26 +218,30 @@ class OpenAIProvider(AgentProvider):
         model = OpenAIResponsesModel(model=options.model, openai_client=self._client)
 
         skills_path = Path(options.cwd)
-        has_skills = skills_path.exists() and any(skills_path.iterdir())
+        has_skills = await asyncio.to_thread(
+            lambda: skills_path.exists() and any(skills_path.iterdir())
+        )
 
         mcp_server_instances: list[Any] = []
         try:
             if options.mcp_servers:
-                from agents.mcp import MCPServerSse, MCPServerSseParams
+                from agents.mcp import MCPServerSse, MCPServerStreamableHttp
 
                 from lightspeed_agentic.mcp import resolve_headers
 
                 for server in options.mcp_servers:
                     headers = resolve_headers(server.headers)
                     url = server.url
-                    if url.endswith('/sse'):
-                        params = MCPServerSseParams(url=url, headers=headers)
-                        mcp = MCPServerSse(params=params, name=server.name)
+                    mcp: MCPServerSse | MCPServerStreamableHttp
+                    if url.endswith("/sse"):
+                        mcp = MCPServerSse(
+                            params={"url": url, "headers": headers}, name=server.name
+                        )
                     else:
-                        from agents.mcp import MCPServerStreamableHttp, MCPServerStreamableHttpParams
-                        params = MCPServerStreamableHttpParams(url=url, headers=headers)
-                        mcp = MCPServerStreamableHttp(params=params, name=server.name)
-                    await mcp.connect()
+                        mcp = MCPServerStreamableHttp(
+                            params={"url": url, "headers": headers}, name=server.name
+                        )
+                    await mcp.connect()  # type: ignore[no-untyped-call]
                     mcp_server_instances.append(mcp)
 
             if has_skills:
@@ -263,7 +270,7 @@ class OpenAIProvider(AgentProvider):
                 if mcp_server_instances:
                     agent_kwargs["mcp_servers"] = mcp_server_instances
 
-                agent = SandboxAgent(**agent_kwargs)
+                agent: Agent[Any] = SandboxAgent(**agent_kwargs)
 
                 run_config = RunConfig(
                     sandbox=SandboxRunConfig(
@@ -271,8 +278,6 @@ class OpenAIProvider(AgentProvider):
                     ),
                 )
             else:
-                from agents import Agent
-
                 agent_kwargs = {
                     "name": "lightspeed",
                     "instructions": options.system_prompt,
@@ -290,6 +295,11 @@ class OpenAIProvider(AgentProvider):
 
                 agent = Agent(**agent_kwargs)
                 run_config = RunConfig()
+
+            if options.temperature is not None or options.max_tokens is not None:
+                run_config.model_settings = ModelSettings(
+                    temperature=options.temperature, max_tokens=options.max_tokens
+                )
 
             result = Runner.run_streamed(
                 agent,
@@ -328,8 +338,8 @@ class OpenAIProvider(AgentProvider):
                 output_tokens=usage.output_tokens,
             )
         finally:
-            for mcp in mcp_server_instances:
+            for connected_server in mcp_server_instances:
                 try:
-                    await mcp.cleanup()
+                    await connected_server.cleanup()
                 except Exception:
                     logger.warning("Failed to cleanup MCP server", exc_info=True)

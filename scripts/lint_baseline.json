@@ -1,20 +1,10 @@
 [
-  {"tool": "mypy", "file": "src/lightspeed_agentic/providers/openai.py", "code": "arg-type", "message": "Argument \"params\" to \"MCPServerStreamableHttp\" has incompatible type \"MCPServerSseParams\"; expected \"MCPServerStreamableHttpParams\""},
-  {"tool": "mypy", "file": "src/lightspeed_agentic/providers/openai.py", "code": "assignment", "message": "Incompatible types in assignment (expression has type \"Agent[Any]\", variable has type \"SandboxAgent[Any]\")"},
-  {"tool": "mypy", "file": "src/lightspeed_agentic/providers/openai.py", "code": "assignment", "message": "Incompatible types in assignment (expression has type \"MCPServerStreamableHttp\", variable has type \"MCPServerSse\")"},
-  {"tool": "mypy", "file": "src/lightspeed_agentic/providers/openai.py", "code": "assignment", "message": "Incompatible types in assignment (expression has type \"MCPServerStreamableHttpParams\", variable has type \"MCPServerSseParams\")"},
-  {"tool": "mypy", "file": "src/lightspeed_agentic/providers/openai.py", "code": "no-untyped-call", "message": "Call to untyped function \"connect\" in typed context"},
   {"tool": "ruff", "file": "skills/k8s-diag/scripts/hello.py", "code": "E501", "message": "Line too long (104 > 100)"},
   {"tool": "ruff", "file": "skills/k8s-diag/scripts/hello.py", "code": "I001", "message": "Import block is un-sorted or un-formatted"},
   {"tool": "ruff", "file": "src/lightspeed_agentic/mcp.py", "code": "F401", "message": "`os` imported but unused"},
-  {"tool": "ruff", "file": "src/lightspeed_agentic/providers/openai.py", "code": "ASYNC240", "message": "Async functions should not use pathlib.Path methods, use trio.Path or anyio.path"},
-  {"tool": "ruff", "file": "src/lightspeed_agentic/providers/openai.py", "code": "ASYNC240", "message": "Async functions should not use pathlib.Path methods, use trio.Path or anyio.path"},
-  {"tool": "ruff", "file": "src/lightspeed_agentic/providers/openai.py", "code": "E501", "message": "Line too long (101 > 100)"},
-  {"tool": "ruff", "file": "src/lightspeed_agentic/providers/openai.py", "code": "I001", "message": "Import block is un-sorted or un-formatted"},
   {"tool": "ruff", "file": "tests/test_mcp.py", "code": "S108", "message": "Probable insecure usage of temporary file or directory: \"/tmp\""},
   {"tool": "ruff", "file": "tests/test_mcp.py", "code": "S108", "message": "Probable insecure usage of temporary file or directory: \"/tmp\""},
   {"tool": "ruff-format", "file": "skills/k8s-diag/scripts/hello.py", "code": "format", "message": "would reformat"},
-  {"tool": "ruff-format", "file": "src/lightspeed_agentic/providers/openai.py", "code": "format", "message": "would reformat"},
   {"tool": "ruff-format", "file": "tests/test_mcp.py", "code": "format", "message": "would reformat"},
   {"tool": "ruff-format", "file": "tests/test_session_messages.py", "code": "format", "message": "would reformat"}
 ]

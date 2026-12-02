@@ -91,6 +91,8 @@ class ProviderQueryOptions:
     output_schema: dict[str, Any] | None = None
     stream: bool = False
     mcp_servers: list[MCPServerConfig] | None = None
+    temperature: float | None = None
+    max_tokens: int | None = None
 
 
 class AgentProvider(ABC):

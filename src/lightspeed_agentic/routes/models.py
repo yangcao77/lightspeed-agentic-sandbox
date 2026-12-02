@@ -7,8 +7,16 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 
+class ModelConfig(BaseModel, extra="forbid", strict=True, allow_inf_nan=False):
+    """Optional per-model-call settings from the catalog agent."""
+
+    temperature: float | None = Field(default=None, ge=0)
+    maxTokens: int | None = Field(default=None, ge=0)
+
+
 class RunRequest(BaseModel):
     query: str
+    modelConfig: ModelConfig | None = None
     systemPrompt: str | None = None
     outputSchema: dict[str, Any] | None = None
     context: dict[str, Any] | None = None

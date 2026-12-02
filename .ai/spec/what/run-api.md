@@ -8,6 +8,8 @@ Cross-references: provider behavior and events → `provider-contract.md`. Env d
 
 1. **Operator integration boundary.** The Kubernetes operator (workflow engine) invokes the sandbox over HTTP using `POST /v1/agent/run` with a JSON body matching `RunRequest`. The sandbox returns `RunResponse` JSON. The operator carries step semantics primarily via `query` (template-rendered prompt), `outputSchema`, and `context`. The operator sends `systemPrompt` as empty; the sandbox applies a default persona when `systemPrompt` is empty or omitted (see rule 5). The sandbox does not interpret workflow phase names.
 
+   Optional `modelConfig` accepts nonnegative numeric `temperature` and nonnegative integer `maxTokens`. Each applies to individual model calls. Omitted or null values preserve the provider default. OpenAI maps these to Responses `temperature` and `max_output_tokens`. Gemini maps them to `GenerateContentConfig.temperature` and `max_output_tokens`. The Claude adapter returns an agent error for nonempty settings because its SDK does not expose equivalent per-call options.
+
 2. **Route mounting.** Agent routes are mounted under the path prefix `/v1/agent` on the FastAPI application. Probe routes (`/health`, `/ready`) are **not** under that prefix.
 
 3. **Canonical run endpoint.** `POST /v1/agent/run` accepts `RunRequest` and returns `RunResponse`.

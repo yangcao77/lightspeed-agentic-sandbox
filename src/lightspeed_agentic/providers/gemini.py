@@ -117,6 +117,8 @@ class GeminiProvider(AgentProvider):
             "tools": tools,
             "generate_content_config": types.GenerateContentConfig(
                 tool_config=types.ToolConfig(**tool_config_kwargs),
+                temperature=options.temperature,
+                max_output_tokens=options.max_tokens,
             ),
         }
 

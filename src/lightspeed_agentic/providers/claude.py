@@ -78,6 +78,9 @@ class ClaudeProvider(AgentProvider):
             query,
         )
 
+        if options.temperature is not None or options.max_tokens is not None:
+            raise ValueError("Claude Agent SDK does not support per-request modelConfig settings")
+
         effective_cwd = self._ensure_skills_link(options.cwd)
 
         output_format: dict[str, object] | None = None

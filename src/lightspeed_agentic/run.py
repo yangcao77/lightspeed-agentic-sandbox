@@ -167,6 +167,8 @@ async def execute_run(
                         cwd=skills_dir,
                         output_schema=req.outputSchema,
                         mcp_servers=mcp_configs,
+                        temperature=req.modelConfig.temperature if req.modelConfig else None,
+                        max_tokens=req.modelConfig.maxTokens if req.modelConfig else None,
                     )
                 )
                 async for event in result:
