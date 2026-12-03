@@ -8,10 +8,15 @@ GET /events: returns the JSONL event log written during agent runs.
 
 from __future__ import annotations
 
+import asyncio
+import json
 import os
+from collections.abc import AsyncIterator
+from functools import partial
 
+from anyio import create_memory_object_stream
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 
 from lightspeed_agentic.routes.models import RunRequest, RunResponse
 from lightspeed_agentic.types import AgentProvider
@@ -28,10 +33,11 @@ def register_query_routes(
     audit_enabled: bool = False,
 ) -> None:
     # Imported here: lightspeed_agentic.run imports routes.models, which loads this module.
-    from lightspeed_agentic.run import execute_run
+    from lightspeed_agentic.run import RunOutcome, execute_run
 
-    async def run_endpoint(req: RunRequest, request: Request) -> JSONResponse:
-        outcome = await execute_run(
+    async def run_endpoint(req: RunRequest, request: Request) -> Response:
+        run = partial(
+            execute_run,
             req,
             provider=provider,
             model=model,
@@ -41,6 +47,32 @@ def register_query_routes(
             audit_enabled=audit_enabled,
             traceparent=request.headers.get("traceparent"),
         )
+        if request.headers.get("accept") == "application/x-ndjson":
+
+            async def records() -> AsyncIterator[str]:
+                send, receive = create_memory_object_stream[str](1)
+
+                async def produce() -> RunOutcome:
+                    async with send:
+                        return await run(on_text=send.send)
+
+                task = asyncio.create_task(produce())
+                try:
+                    async with receive:
+                        async for delta in receive:
+                            yield json.dumps({"type": "token", "delta": delta}) + "\n"
+                    outcome = await task
+                    frame = {"type": "result", "status": outcome.status_code, "body": outcome.body}
+                    yield json.dumps(frame) + "\n"
+                finally:
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+
+            return StreamingResponse(
+                records(), media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no"}
+            )
+
+        outcome = await run()
         return JSONResponse(status_code=outcome.status_code, content=outcome.body)
 
     router.add_api_route("/run", run_endpoint, methods=["POST"], response_model=RunResponse)

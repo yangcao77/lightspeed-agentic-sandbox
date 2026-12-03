@@ -24,6 +24,7 @@ from lightspeed_agentic.types import (
     ProviderQueryOptions,
     ResultEvent,
     TextDeltaEvent,
+    ThinkingDeltaEvent,
     ToolCallEvent,
     ToolResultEvent,
     stringify,
@@ -167,7 +168,10 @@ class GeminiProvider(AgentProvider):
             is_partial = getattr(event, "partial", False)
 
             for part in event.content.parts:
-                if hasattr(part, "text") and part.text:
+                if part.text and part.thought:
+                    if options.stream and is_partial:
+                        yield ThinkingDeltaEvent(thinking=part.text)
+                elif part.text:
                     if options.stream and is_partial:
                         yield TextDeltaEvent(text=part.text)
                     if not is_partial and not event.get_function_calls():

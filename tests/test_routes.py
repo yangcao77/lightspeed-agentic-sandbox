@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -47,6 +48,98 @@ async def test_run_endpoint():
         data = resp.json()
         assert data["success"] is True
         assert "mock result" in data["summary"]
+
+
+@pytest.mark.asyncio
+async def test_stream_sends_provider_delta_before_run_can_finish():
+    """Observe ASGI writes before httpx's ASGITransport buffers them."""
+    token_delivered = asyncio.Event()
+    calls = []
+
+    class GatedProvider(MockProvider):
+        async def query(self, options):
+            calls.append(options.stream)
+            yield ToolResultEvent(output="internal tool data")
+            yield TextDeltaEvent(text="one\n")
+            await asyncio.wait_for(token_delivered.wait(), timeout=2)
+            yield TextDeltaEvent(text="two")
+            yield ResultEvent(text="one\ntwo")
+
+    app = _make_app(GatedProvider())
+
+    async def observe(scope, receive, send):
+        async def observed_send(message):
+            await send(message)
+            if message["type"] == "http.response.body" and message.get("body"):
+                frame = json.loads(message["body"])
+                if frame == {"type": "token", "delta": "one\n"}:
+                    token_delivered.set()
+
+        await app(scope, receive, observed_send)
+
+    async with AsyncClient(transport=ASGITransport(app=observe), base_url="http://test") as client:
+        response = await client.post(
+            "/v1/agent/run", json={"query": "test"}, headers={"Accept": "application/x-ndjson"}
+        )
+    assert response.headers["content-type"] == "application/x-ndjson"
+    assert calls == [True]
+    assert [json.loads(line) for line in response.text.splitlines()] == [
+        {"type": "token", "delta": "one\n"},
+        {"type": "token", "delta": "two"},
+        {"type": "result", "status": 200, "body": {"success": True, "summary": "one\ntwo"}},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_gemini_stream_only_sends_answer_text(monkeypatch, tmp_path):
+    from google.adk.events import Event
+    from google.adk.runners import Runner
+    from google.genai.types import Content, Part
+
+    from lightspeed_agentic.providers.gemini import GeminiProvider
+
+    async def events(_runner, **_kwargs):
+        for partial in (True, False):
+            yield Event(
+                author="lightspeed",
+                partial=partial,
+                content=Content(
+                    role="model", parts=[Part(text="answer"), Part(text="thought", thought=True)]
+                ),
+            )
+
+    monkeypatch.setattr(Runner, "run_async", events)
+    app = FastAPI()
+    app.include_router(build_router(GeminiProvider(), skills_dir=str(tmp_path), model="test-model"))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/run", json={"query": "test"}, headers={"Accept": "application/x-ndjson"}
+        )
+    assert [json.loads(line) for line in response.text.splitlines()] == [
+        {"type": "token", "delta": "answer"},
+        {"type": "result", "status": 200, "body": {"success": True, "summary": "answer"}},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_stream_timeout_preserves_infrastructure_error():
+    class SlowProvider(MockProvider):
+        async def query(self, _options):
+            yield TextDeltaEvent(text="partial")
+            await asyncio.Event().wait()
+
+    async with AsyncClient(
+        transport=ASGITransport(app=_make_app(SlowProvider())), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/agent/run",
+            json={"query": "test", "timeout_ms": 20},
+            headers={"Accept": "application/x-ndjson"},
+        )
+    assert [json.loads(line) for line in response.text.splitlines()] == [
+        {"type": "token", "delta": "partial"},
+        {"type": "result", "status": 502, "body": {"error": "Agent timed out after 20ms"}},
+    ]
 
 
 @pytest.mark.asyncio

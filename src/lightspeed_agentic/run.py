@@ -11,7 +11,7 @@ import dataclasses
 import json
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from lightspeed_agentic.audit import AuditLogger, derive_phase
@@ -97,6 +97,7 @@ async def execute_run(
     default_timeout_ms: int,
     audit_enabled: bool,
     traceparent: str | None,
+    on_text: Callable[[str], Awaitable[None]] | None = None,
     event_sink: Callable[[dict[str, Any]], None] | None = None,
 ) -> RunOutcome:
     timeout = req.timeout_ms if req.timeout_ms is not None else default_timeout_ms
@@ -166,6 +167,7 @@ async def execute_run(
                         allowed_tools=DEFAULT_ALLOWED_TOOLS,
                         cwd=skills_dir,
                         output_schema=req.outputSchema,
+                        stream=on_text is not None,
                         mcp_servers=mcp_configs,
                         temperature=req.modelConfig.temperature if req.modelConfig else None,
                         max_tokens=req.modelConfig.maxTokens if req.modelConfig else None,
@@ -174,6 +176,8 @@ async def execute_run(
                 async for event in result:
                     event_logger.log(event)
                     audit_logger.process_event(event)
+                    if event.type == "text_delta" and on_text is not None and event.text:
+                        await on_text(event.text)
                     if event.type == "result":
                         text = event.text
                         cost = event.cost_usd

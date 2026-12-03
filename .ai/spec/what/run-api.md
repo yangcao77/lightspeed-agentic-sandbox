@@ -67,7 +67,7 @@ Cross-references: provider behavior and events → `provider-contract.md`. Env d
 ## Constraints
 
 - The handler does not expose `max_turns`, model id, provider id, or tool allowlists on `RunRequest`; those are fixed or environment-driven per `configuration.md` and router construction.
-- Streaming to the HTTP client is out of scope for `POST /run`; provider streaming may be used internally only if the adapter enables it (see `how/provider-architecture.md`).
+- With `Accept: application/x-ndjson`, `POST /run` requests provider streaming and sends newline-delimited JSON. Each nonempty provider text delta is sent as `{"type":"token","delta":"..."}`. A final `{"type":"result","status":200,"body":{...}}` record carries the same status and body as the JSON endpoint, including status 502 for infrastructure failures after streaming has started. Reasoning and tool events stay in the transcript. All other requests use the existing JSON response.
 
 ## Planned Changes
 
